@@ -1,30 +1,39 @@
 {
-  "name": "DJSON. JSON Viewer & Formatter",
-  "short_name": "DJSON Viewer",
-  "version": "0.6.0",
-  "manifest_version": 2,
-  "description": "Extension to format and view JSON, from Web, Input or File.",
-  "homepage_url": "https://github.com/dardesantis/DJSON-Viewer",
-  "minimum_chrome_version": "35",
-  "offline_enabled": true,
-  "icons": {
-    "16": "icons/16.png",
-    "32": "icons/32.png",
-    "128": "icons/128.png"
-  },
-  "browser_action": {
-    "default_icon": {
+   "manifest_version": 3,
+   "name": "DJSON. JSON Viewer & Formatter (MV3)",
+   "short_name": "DJSON Viewer",
+   "version": "0.6.1",
+   "description": "Extension to format and view JSON, from Web, Input or File.",
+   "homepage_url": "https://github.com/dardesantis/DJSON-Viewer",
+   "offline_enabled": true,
+   "icons": {
+      "128": "icons/128.png",
+      "16": "icons/16.png",
       "32": "icons/32.png"
-    },
-    "default_title": "DJSON Viewer",
-    "default_popup": "popup.html"
-  },
-  "background": {
-    "page": "popup.html",
-    "persistent": true
-  },
-  "content_scripts": [
-    { "matches": ["<all_urls>"], "js": ["js/content.js"], "run_at": "document_start" }
-  ],
-  "permissions":["<all_urls>", "clipboardWrite", "tabs", "contextMenus"]
+   },
+   "action": {
+      "default_icon": {
+         "32": "icons/32.png"
+      },
+      "default_popup": "popup.html",
+      "default_title": "DJSON Viewer"
+   },
+   "background": {
+      "service_worker": "js/background.js"
+   },
+   "content_scripts": [ {
+      "js": [ "js/content.js" ],
+      "matches": [ "<all_urls>" ],
+      "run_at": "document_start"
+   } ],
+   "options_page": "options.html",
+   "permissions": [
+      "clipboardWrite",
+      "tabs",
+      "contextMenus",
+      "storage"
+   ],
+   "host_permissions": [
+      "<all_urls>"
+   ]
 }

@@ -26,54 +26,51 @@
 
     "use strict";
 
-    // theme
     var supportedThemes = ["default", "monokai", "xcode", "solarized", "darkorange", "halewa"];
-    var theme = localStorage.getItem("theme");
-    var themeChooserSelect = document.getElementById("themeChooserSelectContainer");
-    themeChooserSelect= themeChooserSelect.firstElementChild;
-    supportedThemes.forEach(function (themeName) {
-        var option = document.createElement('option');
-        option.value = themeName;
-        option.innerText = themeName;
-        if(theme && theme === themeName){
-            option.selected = 'selected';
-            document.getElementById("themeChooserPreview").setAttribute('data-theme', themeName);
-        }
-        themeChooserSelect.appendChild(option);
-    });
+    var themeChooserSelect = document.getElementById("themeChooserSelectContainer").firstElementChild;
+    var themeChooserPreview = document.getElementById("themeChooserPreview");
 
-    themeChooserSelect.addEventListener('change', function () {
-        var selectedTheme = this.options[this.selectedIndex].value;
-        themeChooserPreview.setAttribute('data-theme', selectedTheme);
-        localStorage.setItem("theme", selectedTheme);
-    });
-
-    function optionInit(checkBoxId) {
-        var checkbox = document.getElementById(checkBoxId);
-        var localStoreItemName = checkBoxId.replace("Checkbox", "");
-        var localStorageItem = localStorage.getItem(localStoreItemName);
-        if(localStorageItem && localStorageItem === "true"){
-            checkbox.checked = true;
-        }
-        checkbox.addEventListener('click', function () {
-            if(checkbox.checked) {
-                localStorage.setItem(localStoreItemName, true);
-            } else {
-                localStorage.removeItem(localStoreItemName)
+    chrome.storage.local.get(null, function (stored) {
+        var theme = stored.theme;
+        supportedThemes.forEach(function (themeName) {
+            var option = document.createElement('option');
+            option.value = themeName;
+            option.innerText = themeName;
+            if (theme && theme === themeName) {
+                option.selected = 'selected';
+                themeChooserPreview.setAttribute('data-theme', themeName);
             }
+            themeChooserSelect.appendChild(option);
         });
-    }
 
-    // start JSON collapsed
-    optionInit("startCollapsedCheckbox");
+        themeChooserSelect.addEventListener('change', function () {
+            var selectedTheme = this.options[this.selectedIndex].value;
+            themeChooserPreview.setAttribute('data-theme', selectedTheme);
+            chrome.storage.local.set({ theme: selectedTheme });
+        });
 
-    // start JSON collapsed if big json
-    optionInit("startCollapsedIfBigCheckbox");
+        function optionInit(checkBoxId) {
+            var checkbox = document.getElementById(checkBoxId);
+            var storeItemName = checkBoxId.replace("Checkbox", "");
+            var storedValue = stored[storeItemName];
+            if (storedValue === "true" || storedValue === true) {
+                checkbox.checked = true;
+            }
+            checkbox.addEventListener('click', function () {
+                if (checkbox.checked) {
+                    var update = {};
+                    update[storeItemName] = "true";
+                    chrome.storage.local.set(update);
+                } else {
+                    chrome.storage.local.remove(storeItemName);
+                }
+            });
+        }
 
-    // show always count of children
-    optionInit("showAlwaysCountCheckbox");
-
-    // hide line numbers
-    optionInit("hideLineNumbersCheckbox");
+        optionInit("startCollapsedCheckbox");
+        optionInit("startCollapsedIfBigCheckbox");
+        optionInit("showAlwaysCountCheckbox");
+        optionInit("hideLineNumbersCheckbox");
+    });
 
 })();

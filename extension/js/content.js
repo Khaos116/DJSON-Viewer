@@ -35,24 +35,48 @@
         ;
 
     chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
-        chrome.tabs.getCurrent(function (tab) {
-            if(tab.url == chrome.extension.getURL('json.html')){
-                while (document.body.firstChild) {
-                    document.body.removeChild(document.body.firstChild);
-                }
-                var pre = document.createElement('pre');
-                pre.id = 'emptyPre';
-                pre.innerText = request.json;
-                document.body.appendChild(pre);
-                ready();
+        if (request && request.type === 'DJSON_COPY') {
+            var text = request.text;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(function () {
+                    fallbackCopy(text);
+                });
+            } else {
+                fallbackCopy(text);
             }
-        });
+            return;
+        }
+        if (request && typeof request.json !== "undefined" && typeof chrome.tabs !== "undefined" && chrome.tabs.getCurrent) {
+            chrome.tabs.getCurrent(function (tab) {
+                if(tab && tab.url == chrome.runtime.getURL('json.html')){
+                    while (document.body.firstChild) {
+                        document.body.removeChild(document.body.firstChild);
+                    }
+                    var pre = document.createElement('pre');
+                    pre.id = 'emptyPre';
+                    pre.innerText = request.json;
+                    document.body.appendChild(pre);
+                    ready();
+                }
+            });
+        }
     });
+
+    function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+    }
 
     function connectToPort(){
         // Open the port "djson" now, ready for when we need it
         // console.time('established port') ;
-        port = chrome.extension.connect({name: 'djson'});
+        port = chrome.runtime.connect({name: 'djson'});
 
         // Add listener to receive response from BG when ready
         port.onMessage.addListener(function (msg) {

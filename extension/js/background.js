@@ -26,15 +26,140 @@
 
     "use strict";
 
+    function escapeHTML(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function camelToKebab(str) {
+        return str.replace(/[A-Z]/g, function (m) {
+            return '-' + m.toLowerCase();
+        });
+    }
+
+    function VText(text) {
+        this._text = String(text);
+    }
+    VText.prototype.cloneNode = function () {
+        return new VText(this._text);
+    };
+    VText.prototype.toHTML = function () {
+        return escapeHTML(this._text);
+    };
+
+    function VElement(tag) {
+        this._tag = tag.toLowerCase();
+        this._classes = [];
+        this._attrs = {};
+        this._children = [];
+        this._rawInnerHTML = null;
+        this.id = '';
+        this.href = '';
+        this.style = {};
+        var self = this;
+        this.classList = {
+            add: function (cls) {
+                if (self._classes.indexOf(cls) === -1) {
+                    self._classes.push(cls);
+                }
+            }
+        };
+    }
+    Object.defineProperty(VElement.prototype, 'className', {
+        get: function () { return this._classes.join(' '); },
+        set: function (val) { this._classes = val ? String(val).trim().split(/\s+/) : []; }
+    });
+    Object.defineProperty(VElement.prototype, 'innerText', {
+        get: function () { return this._children.map(function (c) { return c._text || ''; }).join(''); },
+        set: function (val) { this._rawInnerHTML = null; this._children = [new VText(val)]; }
+    });
+    Object.defineProperty(VElement.prototype, 'textContent', {
+        get: function () { return this.innerText; },
+        set: function (val) { this.innerText = val; }
+    });
+    Object.defineProperty(VElement.prototype, 'innerHTML', {
+        get: function () {
+            if (this._rawInnerHTML !== null) return this._rawInnerHTML;
+            return this._children.map(function (c) { return c.toHTML(); }).join('');
+        },
+        set: function (val) {
+            this._children = [];
+            this._rawInnerHTML = String(val);
+        }
+    });
+    Object.defineProperty(VElement.prototype, 'outerHTML', {
+        get: function () { return this.toHTML(); }
+    });
+    VElement.prototype.setAttribute = function (k, v) {
+        this._attrs[k] = String(v);
+    };
+    VElement.prototype.appendChild = function (child) {
+        this._rawInnerHTML = null;
+        this._children.push(child);
+        return child;
+    };
+    VElement.prototype.removeChild = function (child) {
+        var idx = this._children.indexOf(child);
+        if (idx !== -1) this._children.splice(idx, 1);
+        return child;
+    };
+    VElement.prototype.cloneNode = function (deep) {
+        var clone = new VElement(this._tag);
+        clone._classes = this._classes.slice();
+        for (var k in this._attrs) {
+            if (this._attrs.hasOwnProperty(k)) clone._attrs[k] = this._attrs[k];
+        }
+        for (var s in this.style) {
+            if (this.style.hasOwnProperty(s)) clone.style[s] = this.style[s];
+        }
+        clone.id = this.id;
+        clone.href = this.href;
+        if (deep) {
+            if (this._rawInnerHTML !== null) {
+                clone._rawInnerHTML = this._rawInnerHTML;
+            } else {
+                clone._children = this._children.map(function (c) { return c.cloneNode(true); });
+            }
+        }
+        return clone;
+    };
+    VElement.prototype.toHTML = function () {
+        var attrs = '';
+        if (this.id) attrs += ' id="' + escapeHTML(this.id) + '"';
+        if (this._classes.length > 0) attrs += ' class="' + escapeHTML(this._classes.join(' ')) + '"';
+        if (this.href) attrs += ' href="' + escapeHTML(this.href) + '"';
+        var styleParts = [];
+        for (var s in this.style) {
+            if (this.style.hasOwnProperty(s) && this.style[s]) {
+                styleParts.push(camelToKebab(s) + ':' + this.style[s]);
+            }
+        }
+        if (styleParts.length > 0) attrs += ' style="' + escapeHTML(styleParts.join(';')) + '"';
+        for (var k in this._attrs) {
+            if (this._attrs.hasOwnProperty(k)) {
+                attrs += ' ' + k + '="' + escapeHTML(this._attrs[k]) + '"';
+            }
+        }
+        return '<' + this._tag + attrs + '>' + this.innerHTML + '</' + this._tag + '>';
+    };
+
+    var doc = {
+        createElement: function (tag) { return new VElement(tag); },
+        createTextNode: function (text) { return new VText(text); }
+    };
+
     var obj,
         path,
         numChildClasses,
         lineNumber,
         fns = {
-            copyPath: function () {
-                copy(path)
+            copyPath: function (info, tab) {
+                copy(path, tab);
             },
-            copyValue: function() {
+            copyValue: function(info, tab) {
                 if(path && path.length > 1 && obj) {
                     var prop = path.substring(1);
                     if(path.charAt(1) === "."){
@@ -44,16 +169,16 @@
                     if(typeof result === "object"){
                         result = JSON.stringify(Object.byString(obj, prop));
                     }
-                    copy(result);
+                    copy(result, tab);
                 }
             },
-            copyKey: function () {
+            copyKey: function (info, tab) {
                 if(path && path.length > 1) {
                     if(path.slice(-1) === "]") {
                         path = path.replace(/\[\d\]$/, '');
                     }
                     if(path.length > 1) {
-                        copy(path.substring(path.lastIndexOf(".") + 1));
+                        copy(path.substring(path.lastIndexOf(".") + 1), tab);
                     }
                 }
             },
@@ -180,7 +305,7 @@
     }
 
     // Template elements
-    var baseSpan = document.createElement('span');
+    var baseSpan = doc.createElement('span');
 
     function getSpanBoth(innerText, className) {
         var span = baseSpan.cloneNode(false);
@@ -216,9 +341,9 @@
         t_ellipsis: getSpanClass('ellipsis'),
         t_blockInner: getSpanClass('blockInner'),
 
-        t_colonAndSpace: document.createTextNode(':\u00A0'),
-        t_commaText: document.createTextNode(','),
-        t_dblqText: document.createTextNode('"')
+        t_colonAndSpace: doc.createTextNode(':\u00A0'),
+        t_commaText: doc.createTextNode(','),
+        t_dblqText: doc.createTextNode('"')
     };
 
     // Core recursive DOM-building function
@@ -297,7 +422,7 @@
                     ;
                 escapedString = escapedString.substring(1, escapedString.length - 1); // remove quotes
                 if (value.charAt(0) === 'h' && value.substring(0, 4) === 'http') { // crude but fast - some false positives, but rare, and UX doesn't suffer terribly from them.
-                    var innerStringA = document.createElement('A');
+                    var innerStringA = doc.createElement('A');
                     innerStringA.href = value;
                     innerStringA.innerText = escapedString;
                     innerStringEl.appendChild(innerStringA);
@@ -438,12 +563,12 @@
 
         // create gutter for lineNumbers
         var gutterWidth = 1 + (lineNumber.toString().length * 0.5) + 'rem';
-        var gutter = document.createElement('div');
+        var gutter = doc.createElement('div');
         gutter.id = 'gutter';
         gutter.style.width = gutterWidth;
 
         // Make div#formattedJson and append the root dObj
-        var divFormattedJson = document.createElement('DIV');
+        var divFormattedJson = doc.createElement('DIV');
         divFormattedJson.id = 'formattedJson';
         if (!hideLineNumber) {
             divFormattedJson.style.marginLeft = gutterWidth;
@@ -462,19 +587,11 @@
         return (!hideLineNumber ? gutter.outerHTML : '') + divFormattedJson.outerHTML;
     }
 
-    function copy(value) {
+    function copy(value, tab) {
         if (typeof value === "boolean" || (value && (typeof value === "number" || value.length > 0))) {
-            var selElement, selRange, selection;
-            selElement = document.createElement("span");
-            selRange = document.createRange();
-            selElement.innerText = value;
-            document.body.appendChild(selElement);
-            selRange.selectNodeContents(selElement);
-            selection = window.getSelection();
-            selection.removeAllRanges();
-            selection.addRange(selRange);
-            document.execCommand("Copy");
-            document.body.removeChild(selElement);
+            if (tab && typeof tab.id === "number") {
+                chrome.tabs.sendMessage(tab.id, { type: 'DJSON_COPY', text: String(value) });
+            }
         }
     }
 
@@ -529,21 +646,32 @@
     }
 
     chrome.contextMenus.onClicked.addListener(function(info, tab) {
-        fns[info.menuItemId](info);
+        if (fns[info.menuItemId]) {
+            fns[info.menuItemId](info, tab);
+        }
     });
 
     function openJsonTab(json) {
-        var viewTabUrl = chrome.extension.getURL('json.html');
-        chrome.tabs.query({active: true}, function (tabs) {
-            var index = tabs[0].index;
-            chrome.tabs.create({url: viewTabUrl, active: true, index: index + 1}, function (tab) {
-                setTimeout(function(){chrome.tabs.sendMessage(tab.id, {json: json})}, 500);
+        var viewTabUrl = chrome.runtime.getURL('json.html');
+        chrome.tabs.query({active: true, currentWindow: true}, function (tabs) {
+            var index = tabs && tabs[0] ? tabs[0].index + 1 : undefined;
+            chrome.tabs.create({url: viewTabUrl, active: true, index: index}, function (createdTab) {
+                if (!createdTab) return;
+                var sent = false;
+                function onUpdated(tabId, changeInfo) {
+                    if (tabId === createdTab.id && changeInfo.status === 'complete' && !sent) {
+                        sent = true;
+                        chrome.tabs.onUpdated.removeListener(onUpdated);
+                        chrome.tabs.sendMessage(createdTab.id, {json: json});
+                    }
+                }
+                chrome.tabs.onUpdated.addListener(onUpdated);
             });
         });
     }
 
     // Listen for requests from content pages wanting to set up a port
-    chrome.extension.onConnect.addListener(function (port) {
+    chrome.runtime.onConnect.addListener(function (port) {
 
         if (port.name !== 'djson') {
             console.log('DJSON Viewer error - unknown port name ' + port.name, port);
@@ -560,15 +688,15 @@
             }
 
             else if (msg.type === 'OPEN OPTION TAB') {
-                var viewTabUrl = chrome.extension.getURL('options.html');
+                var viewTabUrl = chrome.runtime.getURL('options.html');
                 chrome.tabs.query({url: viewTabUrl, currentWindow: true}, function (tabs) {
                     var tabLenght = tabs.length;
                     if (tabLenght > 0) {
                         chrome.tabs.update(tabs[0].id, {'active': true});
                     } else {
-                        chrome.tabs.query({active: true}, function (tabs) {
-                            var index = tabs[0].index;
-                            chrome.tabs.create({url: viewTabUrl, active: true, index: index + 1});
+                        chrome.tabs.query({active: true, currentWindow: true}, function (tabs) {
+                            var index = tabs && tabs[0] ? tabs[0].index + 1 : undefined;
+                            chrome.tabs.create({url: viewTabUrl, active: true, index: index});
                         });
                     }
                 });
@@ -660,15 +788,18 @@
                     return;
                 }
 
-                // And send it the message to confirm that we're now formatting (so it can show a spinner)
-                port.postMessage(['FORMATTING', JSON.stringify(localStorage)]);
+                chrome.storage.local.get(null, function (options) {
+                    var optionsJson = JSON.stringify(options);
+                    // And send it the message to confirm that we're now formatting (so it can show a spinner)
+                    port.postMessage(['FORMATTING', optionsJson]);
 
-                // Do formatting
-                var startCollapsed = localStorage.getItem('startCollapsed') || (localStorage.getItem('startCollapsedIfBig') && text.length > 1000000);
-                var html = jsonObjToHTML(obj, jsonpFunctionName, localStorage.getItem('startCollapsed'), localStorage.getItem('hideLineNumbers'));
+                    // Do formatting
+                    var startCollapsed = options.startCollapsed || (options.startCollapsedIfBig && text.length > 1000000);
+                    var html = jsonObjToHTML(obj, jsonpFunctionName, startCollapsed, options.hideLineNumbers);
 
-                // Post the HTML string to the content script
-                port.postMessage(['FORMATTED', html, validJsonText, JSON.stringify(localStorage), JSON.stringify(Object.keys(numChildClasses))]);
+                    // Post the HTML string to the content script
+                    port.postMessage(['FORMATTED', html, validJsonText, optionsJson, JSON.stringify(Object.keys(numChildClasses))]);
+                });
             }
 
             else if (msg.type === 'COPY PATH') {
@@ -679,14 +810,17 @@
         });
     });
 
-    // on app update show change log
+    // on app install/update register context menu and show changelog on update
     chrome.runtime.onInstalled.addListener(function(details) {
+        createContextMenu();
         if(details.reason === "update") {
-            chrome.tabs.create({url: chrome.extension.getURL('changelog.html'), active: true});
+            chrome.tabs.create({url: chrome.runtime.getURL('changelog.html'), active: true});
         }
     });
 
-    createContextMenu();
+    chrome.runtime.onStartup.addListener(function() {
+        createContextMenu();
+    });
 
     Object.byString = function(o, s) {
         s = s.replace(/\[(\w+)\]/g, '.$1'); // convert indexes to properties

@@ -38,7 +38,7 @@ Installation
 [![https://chrome.google.com/webstore/detail/djson-viewer/chaeijjekipecdajnijdldjjipaegdjc](https://github.com/dardesantis/DJSON-Viewer/raw/master/chromestore.png)](https://chrome.google.com/webstore/detail/djson-viewer/chaeijjekipecdajnijdldjjipaegdjc)
 
 **Option 2** – install it using the packed version:
-* clone/download this repo or just [download](https://github.com/dardesantis/DJSON-Viewer/raw/master/djson-viewer.crx) the file `djson-viewer.crx`,
+* clone/download this repo or just [download](https://github.com/Khaos116/DJSON-Viewer/raw/master/djson-viewer.crx) the file `djson-viewer.crx`,
 * open Chrome and go to `chrome://chrome/extensions/`,
 * drag the `djson-viewer.crx` into Chrome
 * accept to install the extension
